@@ -1,0 +1,64 @@
+version: '3.8'
+
+services:
+
+  # ─── MongoDB ───────────────────────────────────────────────
+  mongo:
+    image: mongo:7.0
+    container_name: taskmanager-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - taskmanager-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─── Spring Boot Backend ───────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: taskmanager-backend
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/taskmanager
+      - SPRING_DATA_MONGODB_DATABASE=taskmanager
+      - APP_JWT_SECRET=404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+      - APP_JWT_EXPIRATION=86400000
+      - APP_CORS_ALLOWED_ORIGINS=http://localhost,http://localhost:80,http://frontend
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - taskmanager-network
+
+
+  # ─── Angular Frontend ──────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: taskmanager-frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    networks:
+      - taskmanager-network
+
+volumes:
+  mongo_data:
+    driver: local
+
+networks:
+  taskmanager-network:
+    driver: bridge
